@@ -1,0 +1,1037 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Pokédex de Agua · Examen SQL Azure</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Cinzel:wght@600;800&family=Rubik:wght@400;500;700;900&family=Rubik+Mono+One&display=swap" rel="stylesheet">
+<style>
+  :root{
+    /* ---- Base: Pokédex de Agua (marco general) ---- */
+    --deep:#031b2e;
+    --panel:#052a45;
+    --card:#063a5e;
+    --card-2:#052a45;
+    --ash:#2c5f7c;
+    --cyan:#00b4d8;
+    --blue:#0077b6;
+    --foam:#90e0ef;
+    --cream:#e8f6fb;
+    --ok:#3ddc84;
+    --bad:#ff5c5c;
+    --warn:#ffcf56;
+    --shadow: 0 10px 34px rgba(0,10,25,.55);
+  }
+  *{box-sizing:border-box;}
+  html{scroll-behavior:smooth;}
+  body{
+    margin:0;
+    background:
+      radial-gradient(ellipse at 15% -10%, rgba(0,180,216,.25), transparent 45%),
+      radial-gradient(ellipse at 90% 5%, rgba(0,119,182,.22), transparent 42%),
+      var(--deep);
+    color:var(--cream);
+    font-family:'Rubik', sans-serif;
+    overflow-x:hidden;
+  }
+  ::selection{background:var(--cyan); color:var(--deep);}
+
+  /* ---------- Bubble particles (global, water theme) ---------- */
+  #bg-bubbles{position:fixed; inset:0; pointer-events:none; z-index:0; overflow:hidden;}
+  .bubble{
+    position:absolute; bottom:-30px; border-radius:50%;
+    background:radial-gradient(circle at 32% 28%, rgba(255,255,255,.9), rgba(144,224,239,.35) 55%, rgba(0,119,182,.15) 100%);
+    border:1px solid rgba(202,240,248,.35);
+    opacity:.75;
+    animation: bubble-rise linear infinite;
+  }
+  @keyframes bubble-rise{
+    0%{transform:translateY(0) translateX(0) scale(1);}
+    25%{transform:translateY(-25vh) translateX(var(--wob1,12px)) scale(1.03);}
+    50%{transform:translateY(-50vh) translateX(var(--wob2,-10px)) scale(.97);}
+    75%{transform:translateY(-78vh) translateX(var(--wob1,12px)) scale(1.02);}
+    100%{transform:translateY(-115vh) translateX(0) scale(.5); opacity:0;}
+  }
+  @media (prefers-reduced-motion: reduce){
+    .bubble, .particle, .badge-drop{animation:none !important; display:none;}
+  }
+
+  /* ---------- Layout ---------- */
+  .wrap{max-width:900px; margin:0 auto; padding:0 20px 100px; position:relative; z-index:1;}
+
+  /* ---------- Timer bar ---------- */
+  #timer-bar{
+    position:sticky; top:0; z-index:50;
+    display:none; align-items:center; justify-content:space-between; gap:14px;
+    padding:12px 20px; margin:0 auto;
+    max-width:900px;
+    background:linear-gradient(180deg, rgba(4,26,44,.96), rgba(4,26,44,.88));
+    backdrop-filter:blur(6px);
+    border-bottom:1px solid var(--ash);
+  }
+  #timer-bar.show{display:flex;}
+  .timer-left{display:flex; align-items:center; gap:10px;}
+  .timer-clock{
+    font-family:'Rubik Mono One', sans-serif; font-size:22px; letter-spacing:1px;
+    color:var(--foam); padding:6px 14px; border-radius:10px;
+    background:rgba(0,180,216,.12); border:1px solid var(--cyan);
+    transition:all .3s ease;
+  }
+  .timer-clock.warn{color:var(--warn); border-color:var(--warn); background:rgba(255,207,86,.14);}
+  .timer-clock.danger{color:var(--bad); border-color:var(--bad); background:rgba(255,92,92,.16); animation:pulse-danger 1s ease-in-out infinite;}
+  @keyframes pulse-danger{0%,100%{transform:scale(1);} 50%{transform:scale(1.06);}}
+  .timer-label{font-size:11px; letter-spacing:2px; text-transform:uppercase; color:var(--ash);}
+  .timer-progress{flex:1; height:8px; border-radius:6px; background:rgba(255,255,255,.06); overflow:hidden; margin:0 10px;}
+  .timer-progress-fill{height:100%; width:100%; background:linear-gradient(90deg, var(--cyan), var(--foam)); transition:width 1s linear, background .3s ease;}
+  .btn-finish{
+    font-family:'Rubik', sans-serif; font-weight:700; font-size:12.5px;
+    color:var(--bad); background:rgba(255,92,92,.1); border:1px solid var(--bad);
+    padding:8px 14px; border-radius:9px; cursor:pointer; white-space:nowrap;
+    transition:all .15s ease;
+  }
+  .btn-finish:hover{background:rgba(255,92,92,.22);}
+
+  /* ---------- Start overlay ---------- */
+  #start-overlay{
+    position:fixed; inset:0; z-index:200;
+    background:
+      radial-gradient(ellipse at 30% 10%, rgba(0,180,216,.3), transparent 50%),
+      radial-gradient(ellipse at 80% 90%, rgba(0,119,182,.28), transparent 50%),
+      rgba(2,14,25,.97);
+    display:flex; align-items:center; justify-content:center; padding:20px;
+  }
+  .start-card{
+    max-width:520px; width:100%;
+    background:linear-gradient(155deg, var(--card), var(--card-2));
+    border:1px solid var(--ash); border-radius:22px;
+    box-shadow:var(--shadow);
+    padding:36px 30px; text-align:center; position:relative; overflow:hidden;
+  }
+  .start-card::before{
+    content:""; position:absolute; top:0; left:0; right:0; height:5px;
+    background:linear-gradient(90deg, var(--blue), var(--cyan), var(--foam));
+  }
+  .start-icon{font-size:48px; filter:drop-shadow(0 0 16px rgba(0,180,216,.7));}
+  .start-card h1{
+    font-family:'Cinzel', serif; font-weight:800; font-size:clamp(24px,5vw,32px);
+    margin:12px 0 4px;
+    background:linear-gradient(180deg, var(--foam), var(--cyan) 60%, var(--blue));
+    -webkit-background-clip:text; background-clip:text; color:transparent;
+  }
+  .start-sub{font-family:'Rubik Mono One',sans-serif; font-size:11px; letter-spacing:3px; text-transform:uppercase; color:var(--cyan); opacity:.85;}
+  .start-desc{margin:18px 0 22px; font-size:14px; line-height:1.65; color:#cfeaf4;}
+  .start-desc b{color:var(--foam);}
+  .duration-label{font-size:12px; letter-spacing:1.5px; text-transform:uppercase; color:var(--ash); margin-bottom:10px;}
+  .duration-opts{display:flex; gap:10px; justify-content:center; margin-bottom:24px; flex-wrap:wrap;}
+  .dur-btn{
+    font-family:'Rubik', sans-serif; font-weight:700; font-size:14px;
+    padding:10px 18px; border-radius:12px; cursor:pointer;
+    background:rgba(255,255,255,.03); border:1.5px solid var(--ash); color:var(--cream);
+    transition:all .15s ease;
+  }
+  .dur-btn:hover{border-color:var(--cyan); background:rgba(0,180,216,.1);}
+  .dur-btn.selected{border-color:var(--cyan); background:rgba(0,180,216,.18); color:var(--foam); box-shadow:0 0 0 3px rgba(0,180,216,.15);}
+  .start-btn{
+    font-family:'Cinzel', serif; font-weight:700; font-size:17px; letter-spacing:.5px;
+    padding:14px 34px; border-radius:14px; border:none; cursor:pointer;
+    background:linear-gradient(90deg, var(--blue), var(--cyan));
+    color:#02141f; box-shadow:0 8px 22px rgba(0,180,216,.35);
+    transition:transform .15s ease;
+  }
+  .start-btn:hover{transform:translateY(-2px);}
+  .start-note{margin-top:14px; font-size:11.5px; color:var(--ash);}
+
+  /* ---------- Hero ---------- */
+  .hero{padding:70px 20px 50px; text-align:center; position:relative; z-index:1;}
+  .badge-drop{
+    font-size:52px; display:inline-block;
+    filter: drop-shadow(0 0 18px rgba(0,180,216,.8));
+    animation: bob 2.6s ease-in-out infinite;
+  }
+  @keyframes bob{
+    0%,100%{transform:translateY(0) rotate(-3deg);}
+    50%{transform:translateY(-9px) rotate(3deg);}
+  }
+  h1.title{
+    font-family:'Cinzel', serif; font-weight:800;
+    font-size:clamp(30px, 5.6vw, 52px);
+    margin:14px 0 6px;
+    background:linear-gradient(180deg, var(--foam), var(--cyan) 55%, var(--blue));
+    -webkit-background-clip:text; background-clip:text; color:transparent;
+    letter-spacing:1px;
+    text-shadow: 0 2px 24px rgba(0,119,182,.35);
+  }
+  .subtitle{
+    font-family:'Rubik Mono One', sans-serif;
+    font-size:13px; letter-spacing:3px; text-transform:uppercase;
+    color:var(--cyan); opacity:.85;
+  }
+  .type-strip{display:flex; justify-content:center; gap:10px; margin-top:20px; flex-wrap:wrap;}
+  .type-chip{
+    font-size:11.5px; font-weight:700; letter-spacing:.5px; padding:6px 12px; border-radius:20px;
+    border:1px solid; display:flex; align-items:center; gap:6px;
+  }
+  .type-chip.agua{color:#90e0ef; border-color:#00b4d8; background:rgba(0,180,216,.1);}
+  .type-chip.fuego{color:#fcbf49; border-color:#f77f00; background:rgba(247,127,0,.1);}
+  .type-chip.fantasma{color:#e0c3fc; border-color:#9b5de5; background:rgba(155,93,229,.1);}
+  .type-chip.dragon{color:#f5e6c8; border-color:#d4af37; background:rgba(212,175,55,.1);}
+  .type-chip.electrico{color:#fff9c4; border-color:#fee440; background:rgba(254,228,64,.12);}
+
+  .trainer-card{
+    margin:30px auto 0; max-width:420px;
+    background:linear-gradient(155deg, var(--card), var(--card-2));
+    border:2px solid var(--cyan);
+    border-radius:16px;
+    padding:16px 22px;
+    box-shadow: var(--shadow), 0 0 0 4px rgba(0,180,216,.08) inset;
+    display:flex; align-items:center; justify-content:space-between; gap:14px;
+  }
+  .trainer-card .tc-label{font-size:11px; letter-spacing:2px; text-transform:uppercase; color:var(--cyan); opacity:.8;}
+  .trainer-card .tc-name{font-family:'Cinzel',serif; font-weight:700; font-size:20px; color:var(--cream);}
+  .tc-icon{font-size:30px;}
+  .hero-note{margin-top:22px; font-size:14px; color:#a9c9d8; max-width:560px; margin-left:auto; margin-right:auto;}
+
+  .power-meter{max-width:520px; margin:26px auto 0; text-align:left;}
+  .power-meter .pm-top{display:flex; justify-content:space-between; font-size:12px; letter-spacing:1px; text-transform:uppercase; color:var(--cyan); margin-bottom:6px;}
+  .pm-track{height:14px; border-radius:8px; background:var(--card-2); border:1px solid var(--ash); overflow:hidden;}
+  .pm-fill{height:100%; width:0%; background:linear-gradient(90deg, var(--blue), var(--cyan), var(--foam)); transition:width .5s ease;}
+
+  /* ---------- Chapter card (per-type theming via data-type) ---------- */
+  .chapter{
+    margin:46px 0; border-radius:20px; position:relative;
+    background:linear-gradient(160deg, var(--tcard,var(--card)) 0%, var(--tcard2,var(--card-2)) 100%);
+    border:1px solid var(--ash);
+    box-shadow: var(--shadow);
+    overflow:hidden;
+  }
+  .chapter[data-type="agua"]{ --t1:#00b4d8; --t2:#0077b6; --t3:#caf0f8; --tcard:#04304f; --tcard2:#062a45; }
+  .chapter[data-type="fuego"]{ --t1:#f77f00; --t2:#d62828; --t3:#fcbf49; --tcard:#2c1a16; --tcard2:#231613; }
+  .chapter[data-type="fantasma"]{ --t1:#9b5de5; --t2:#6a0dad; --t3:#e0c3fc; --tcard:#1f0f30; --tcard2:#160a24; }
+  .chapter[data-type="dragon"]{ --t1:#d4af37; --t2:#7c3aed; --t3:#f5e6c8; --tcard:#241033; --tcard2:#190b24; }
+  .chapter[data-type="electrico"]{ --t1:#fee440; --t2:#f9c80e; --t3:#fff9c4; --tcard:#2b2a08; --tcard2:#201f06; }
+
+  .chapter::before{
+    content:""; position:absolute; top:0; left:0; right:0; height:5px;
+    background:linear-gradient(90deg, var(--t2), var(--t1), var(--t3));
+    z-index:3;
+  }
+  .chapter-particles{position:absolute; inset:0; pointer-events:none; z-index:0; overflow:hidden;}
+  .chapter-head{
+    display:flex; align-items:center; gap:16px;
+    padding:26px 26px 14px; position:relative; z-index:2;
+  }
+  .cnum{
+    flex:0 0 auto; width:56px; height:56px; border-radius:50%;
+    background:radial-gradient(circle at 35% 30%, var(--t1), var(--t2) 75%);
+    display:flex; align-items:center; justify-content:center;
+    font-family:'Rubik Mono One', sans-serif; font-size:20px; color:#04121c;
+    box-shadow:0 0 0 4px rgba(0,0,0,.25), 0 6px 16px rgba(0,0,0,.5);
+  }
+  .chapter-head h2{
+    font-family:'Cinzel', serif; font-size:clamp(19px,3.2vw,26px); margin:0;
+    color:var(--t3);
+  }
+  .chapter-head .dex-type{
+    font-size:11px; letter-spacing:2px; text-transform:uppercase; color:var(--t1);
+    margin-top:3px; display:flex; align-items:center; gap:6px;
+  }
+  .flavor{
+    margin:0 26px 6px; padding:14px 16px; border-left:3px solid var(--t1);
+    background:rgba(0,0,0,.2); border-radius:0 10px 10px 0;
+    font-style:italic; color:var(--cream); font-size:14.5px; position:relative; z-index:2;
+  }
+  .summary{
+    margin:14px 26px 22px; color:#e4eff5; line-height:1.65; font-size:15px; position:relative; z-index:2;
+  }
+  .summary strong{color:var(--t3);}
+
+  .quiz-toggle{
+    display:flex; align-items:center; gap:10px; cursor:pointer;
+    margin:0 26px 24px; padding:12px 18px; border-radius:12px;
+    background:linear-gradient(90deg, rgba(255,255,255,.05), rgba(255,255,255,.02));
+    border:1px dashed var(--t1); user-select:none;
+    font-family:'Cinzel', serif; font-weight:700; letter-spacing:.5px;
+    color:var(--t3); font-size:14px; position:relative; z-index:2;
+  }
+  .quiz-toggle:hover{background:rgba(255,255,255,.08);}
+  .quiz-toggle .arrow{transition:transform .3s ease; font-size:12px;}
+  .quiz-toggle.open .arrow{transform:rotate(90deg);}
+
+  .questions{max-height:0; overflow:hidden; transition:max-height .4s ease; padding:0 26px; position:relative; z-index:2;}
+  .questions.open{max-height:none; padding-bottom:10px;}
+
+  .qcard{
+    background:rgba(0,0,0,.22); border:1px solid var(--ash); border-radius:14px;
+    padding:16px 18px; margin-bottom:16px; position:relative;
+  }
+  .qcard .qnum{font-family:'Rubik Mono One', sans-serif; font-size:11px; color:var(--t1); letter-spacing:1px; margin-bottom:6px; display:block;}
+  .qtext{font-weight:700; color:var(--cream); margin-bottom:12px; font-size:15px;}
+  .options{display:flex; flex-direction:column; gap:8px;}
+  .opt{
+    display:flex; align-items:center; gap:10px;
+    border:1px solid var(--ash); border-radius:10px;
+    padding:9px 12px; cursor:pointer; transition:all .15s ease;
+    background:rgba(255,255,255,.02); font-size:14px; color:#e4eff5;
+  }
+  .opt:hover{border-color:var(--t1); background:rgba(255,255,255,.06);}
+  .opt .ball{flex:0 0 auto; width:18px; height:18px; border-radius:50%; border:2px solid var(--ash); position:relative; background:var(--deep);}
+  .opt.answered{cursor:default;}
+  .opt.answered:hover{background:inherit;}
+  .opt.correct-pick{border-color:var(--ok); background:rgba(61,220,132,.14); color:var(--ok);}
+  .opt.correct-pick .ball{background:var(--ok); border-color:var(--ok);}
+  .opt.wrong-pick{border-color:var(--bad); background:rgba(255,92,92,.14); color:#ffb3b3;}
+  .opt.wrong-pick .ball{background:var(--bad); border-color:var(--bad);}
+  .opt.reveal-correct{border-color:var(--ok); box-shadow:0 0 0 1px var(--ok) inset;}
+  .opt.locked{opacity:.55; pointer-events:none;}
+  .feedback{margin-top:10px; font-size:13px; padding:8px 10px; border-radius:8px; display:none;}
+  .feedback.show{display:block;}
+  .feedback.good{background:rgba(61,220,132,.12); color:var(--ok); border:1px solid rgba(61,220,132,.4);}
+  .feedback.bad{background:rgba(255,92,92,.12); color:#ffb3b3; border:1px solid rgba(255,92,92,.4);}
+  .feedback.neutral{background:rgba(255,207,86,.12); color:var(--warn); border:1px solid rgba(255,207,86,.4);}
+
+  .chapter-score{margin:6px 26px 24px; font-size:13px; color:var(--t3); font-weight:700; letter-spacing:.4px; position:relative; z-index:2;}
+
+  /* ---------- Particle types ---------- */
+  .particle{position:absolute; will-change:transform,opacity;}
+  .p-bubble{
+    border-radius:50%;
+    background:radial-gradient(circle at 30% 30%, rgba(255,255,255,.85), rgba(0,180,216,.25) 65%);
+    border:1px solid rgba(202,240,248,.4);
+    bottom:-14px; animation:bubble-rise linear infinite;
+  }
+  .p-ember{
+    border-radius:50%;
+    background:radial-gradient(circle at 30% 30%, #fcbf49, #d62828 70%);
+    bottom:-10px; animation:bubble-rise linear infinite;
+  }
+  .p-wisp{
+    border-radius:50%;
+    background:radial-gradient(circle, rgba(224,195,252,.55), rgba(106,13,173,.05) 70%);
+    filter:blur(1.5px);
+    animation:wisp-drift ease-in-out infinite;
+  }
+  @keyframes wisp-drift{
+    0%{transform:translate(0,0) scale(.8); opacity:0;}
+    20%{opacity:.75;}
+    50%{transform:translate(var(--wob1,30px), -18px) scale(1.15); opacity:.55;}
+    80%{opacity:.3;}
+    100%{transform:translate(var(--wob2,-24px), -6px) scale(.7); opacity:0;}
+  }
+  .p-spark{
+    background:linear-gradient(135deg, #d4af37, #7c3aed);
+    clip-path:polygon(50% 0%, 100% 50%, 50% 100%, 0% 50%);
+    top:-12px; animation:spark-fall linear infinite;
+  }
+  @keyframes spark-fall{
+    0%{transform:translateY(0) rotate(0deg); opacity:0;}
+    10%{opacity:.9;}
+    90%{opacity:.7;}
+    100%{transform:translateY(120%) rotate(200deg); opacity:0;}
+  }
+  .p-zap{
+    background:radial-gradient(circle, #fff9c4, #fee440 55%, transparent 75%);
+    border-radius:50%;
+    animation:zap-flicker ease-in-out infinite;
+  }
+  @keyframes zap-flicker{
+    0%,100%{opacity:0; transform:scale(.5);}
+    8%{opacity:1; transform:scale(1.3);}
+    14%{opacity:.2; transform:scale(.7);}
+    20%{opacity:.9; transform:scale(1.1);}
+    30%{opacity:0; transform:scale(.4);}
+  }
+
+  /* ---------- Results modal ---------- */
+  #results-overlay{
+    position:fixed; inset:0; z-index:300; display:none;
+    align-items:center; justify-content:center; padding:20px;
+    background:rgba(1,10,18,.88); backdrop-filter:blur(4px);
+  }
+  #results-overlay.show{display:flex;}
+  .results-card{
+    max-width:560px; width:100%; max-height:88vh; overflow-y:auto;
+    background:linear-gradient(160deg, var(--card), var(--card-2));
+    border:1px solid var(--ash); border-radius:22px; box-shadow:var(--shadow);
+    padding:34px 30px; text-align:center; position:relative;
+  }
+  .results-card::before{content:""; position:absolute; top:0; left:0; right:0; height:5px; background:linear-gradient(90deg, var(--blue), var(--cyan), var(--foam));}
+  .results-icon{font-size:44px;}
+  .results-card h2{font-family:'Cinzel',serif; font-size:26px; margin:10px 0 2px; color:var(--foam);}
+  .results-sub{font-size:12px; letter-spacing:2px; text-transform:uppercase; color:var(--cyan); margin-bottom:22px;}
+  .nota-circle{
+    width:130px; height:130px; border-radius:50%; margin:0 auto 18px;
+    display:flex; flex-direction:column; align-items:center; justify-content:center;
+    border:4px solid var(--cyan); background:rgba(0,180,216,.08);
+    box-shadow:0 0 30px rgba(0,180,216,.25);
+  }
+  .nota-circle .num{font-family:'Rubik Mono One',sans-serif; font-size:36px; color:var(--foam);}
+  .nota-circle .of{font-size:11px; color:var(--ash); letter-spacing:1px;}
+  .results-msg{font-size:14.5px; color:#cfeaf4; line-height:1.6; margin-bottom:20px;}
+  .results-stats{display:flex; justify-content:center; gap:18px; margin-bottom:22px; flex-wrap:wrap;}
+  .rstat{background:rgba(255,255,255,.04); border:1px solid var(--ash); border-radius:12px; padding:10px 16px; min-width:90px;}
+  .rstat .rn{font-family:'Rubik Mono One',sans-serif; font-size:18px; color:var(--foam);}
+  .rstat .rl{font-size:10.5px; letter-spacing:1px; text-transform:uppercase; color:var(--ash); margin-top:2px;}
+  .chapter-breakdown{text-align:left; margin-bottom:22px;}
+  .cb-row{display:flex; align-items:center; gap:10px; padding:8px 0; border-bottom:1px solid rgba(255,255,255,.06); font-size:13px;}
+  .cb-row .cb-dot{width:10px; height:10px; border-radius:50%; flex:0 0 auto;}
+  .cb-row .cb-name{flex:1; color:#dcecf3;}
+  .cb-row .cb-val{font-family:'Rubik Mono One',sans-serif; font-size:12px; color:var(--foam);}
+  .results-close{
+    font-family:'Cinzel',serif; font-weight:700; font-size:15px; letter-spacing:.5px;
+    padding:12px 30px; border-radius:12px; border:none; cursor:pointer;
+    background:linear-gradient(90deg, var(--blue), var(--cyan)); color:#02141f;
+  }
+  .results-close:hover{opacity:.92;}
+
+  footer{text-align:center; padding:40px 20px 10px; color:var(--ash); font-size:13px;}
+
+  @media (max-width: 560px){
+    .chapter-head{padding:22px 18px 10px;}
+    .flavor, .summary, .quiz-toggle, .questions, .chapter-score{margin-left:18px; margin-right:18px;}
+    #timer-bar{padding:10px 14px; flex-wrap:wrap;}
+    .timer-progress{order:3; width:100%; margin:6px 0 0;}
+  }
+</style>
+</head>
+<body>
+
+<div id="bg-bubbles"></div>
+
+<!-- ============ PANTALLA DE INICIO / CONFIGURACIÓN DEL EXAMEN ============ -->
+<div id="start-overlay">
+  <div class="start-card">
+    <span class="start-icon">💧</span>
+    <h1>Pokédex de Agua</h1>
+    <div class="start-sub">Examen interactivo · SQL Azure</div>
+    <p class="start-desc">
+      Entrenador <b>Jose Moori Zegarra</b>: este examen reúne 5 capítulos, cada uno custodiado por un tipo Pokémon
+      distinto — <b>Agua, Fuego, Fantasma, Dragón y Eléctrico</b>. Lee el resumen de cada capítulo con calma,
+      luego entra al combate de preguntas. El reloj corre para todo el examen: si el tiempo se agota,
+      el examen se cierra automáticamente y se revela tu nota final.
+    </p>
+    <div class="duration-label">Elige el tiempo del examen</div>
+    <div class="duration-opts">
+      <button class="dur-btn" data-min="15">15 min</button>
+      <button class="dur-btn selected" data-min="25">25 min</button>
+      <button class="dur-btn" data-min="40">40 min</button>
+    </div>
+    <button class="start-btn" id="start-btn">🌊 Comenzar examen</button>
+    <div class="start-note">100 preguntas en total · 20 por capítulo · Nota final sobre 20</div>
+  </div>
+</div>
+
+<!-- ============ BARRA DE TIEMPO ============ -->
+<div id="timer-bar">
+  <div class="timer-left">
+    <span class="timer-label">⏱ Tiempo restante</span>
+    <span class="timer-clock" id="timer-clock">25:00</span>
+  </div>
+  <div class="timer-progress"><div class="timer-progress-fill" id="timer-fill"></div></div>
+  <button class="btn-finish" id="btn-finish">Finalizar examen</button>
+</div>
+
+<!-- ============ RESULTADOS ============ -->
+<div id="results-overlay">
+  <div class="results-card">
+    <span class="results-icon" id="results-icon">🏆</span>
+    <h2 id="results-title">Examen finalizado</h2>
+    <div class="results-sub">Pokédex de Agua · Resultado final</div>
+    <div class="nota-circle">
+      <div class="num" id="nota-num">0.0</div>
+      <div class="of">/ 20</div>
+    </div>
+    <div class="results-msg" id="results-msg"></div>
+    <div class="results-stats">
+      <div class="rstat"><div class="rn" id="rs-correct">0</div><div class="rl">Correctas</div></div>
+      <div class="rstat"><div class="rn" id="rs-wrong">0</div><div class="rl">Incorrectas</div></div>
+      <div class="rstat"><div class="rn" id="rs-blank">0</div><div class="rl">Sin responder</div></div>
+      <div class="rstat"><div class="rn" id="rs-pct">0%</div><div class="rl">Precisión</div></div>
+    </div>
+    <div class="chapter-breakdown" id="chapter-breakdown"></div>
+    <button class="results-close" id="results-close-btn">Cerrar y revisar</button>
+  </div>
+</div>
+
+<div class="wrap">
+
+  <section class="hero">
+    <span class="badge-drop">💧</span>
+    <h1 class="title">Pokédex de Agua</h1>
+    <div class="subtitle">Examen de entrenamiento · SQL Azure</div>
+
+    <div class="type-strip">
+      <span class="type-chip agua">💧 Agua</span>
+      <span class="type-chip fuego">🔥 Fuego</span>
+      <span class="type-chip fantasma">👻 Fantasma</span>
+      <span class="type-chip dragon">🐉 Dragón</span>
+      <span class="type-chip electrico">⚡ Eléctrico</span>
+    </div>
+
+    <div class="trainer-card">
+      <div>
+        <div class="tc-label">Entrenador</div>
+        <div class="tc-name">Jose Moori Zegarra</div>
+      </div>
+      <div class="tc-icon">🌊</div>
+    </div>
+
+    <p class="hero-note">Cinco capítulos, cinco tipos distintos. Cada ficha guarda el resumen del tema y un
+      combate de preguntas contrarreloj: elige tu respuesta y observa si tu ataque da en el blanco 🎯 o si el rival lo esquiva.</p>
+
+    <div class="power-meter">
+      <div class="pm-top"><span>Poder de combate</span><span id="pm-text">0 / 0</span></div>
+      <div class="pm-track"><div class="pm-fill" id="pm-fill"></div></div>
+    </div>
+  </section>
+
+  <div id="chapters"></div>
+
+  <footer>
+    💧 Pokédex de Agua — Entrenador: Jose Moori Zegarra · SQL Azure
+  </footer>
+</div>
+
+<script>
+/* =========================================================
+   DATA: capítulos, tipo Pokémon, resúmenes y preguntas
+   ========================================================= */
+const TYPE_META = {
+  agua:      {label:"Tipo Agua",      icon:"💧", particle:"p-bubble"},
+  fuego:     {label:"Tipo Fuego",     icon:"🔥", particle:"p-ember"},
+  fantasma:  {label:"Tipo Fantasma",  icon:"👻", particle:"p-wisp"},
+  dragon:    {label:"Tipo Dragón",    icon:"🐉", particle:"p-spark"},
+  electrico: {label:"Tipo Eléctrico", icon:"⚡", particle:"p-zap"}
+};
+
+const CHAPTERS = [
+{
+  id:1,
+  theme:"agua",
+  title:"Capítulo 1 — Conceptos de base de datos de SQL Azure",
+  flavor:"«Nace en la fragua de Microsoft: un servidor que nunca duerme, alimentado por la nube en vez de leña.»",
+  summary:`SQL Azure es un <strong>servicio de base de datos relacional en la nube</strong>, construido sobre SQL Server
+    y alojado por Microsoft. Habla el mismo idioma que un SQL Server local gracias a la interfaz <strong>TDS</strong>,
+    así que las herramientas y bibliotecas de siempre siguen funcionando. La diferencia clave: Microsoft cuida el
+    <strong>hardware</strong> (capa física), mientras el DBA sigue a cargo de esquemas, seguridad y consultas (capa lógica).
+    Por eso los comandos clásicos de <strong>backup/restore</strong> quedan fuera del combate.<br><br>
+    Hay dos formas de plantear la batalla: la aplicación vive en un centro de datos local y la base de datos en la nube
+    (escenario A), o ambas conviven dentro de Windows Azure (escenario B) — esta última reduce la latencia de red.
+    La arquitectura completa se organiza en <strong>cuatro niveles</strong>: cliente, servicios (puerta de enlace de
+    aprovisionamiento, facturación y enrutamiento), plataforma (el "tejido" que da failover y balanceo de carga) e
+    infraestructura (el hardware y sistemas operativos de base).<br><br>
+    Para entrenar en SQL Azure primero se necesita una <strong>cuenta de Windows Azure</strong>. Un "servidor" SQL Azure
+    es en realidad un <strong>grupo lógico de bases de datos</strong> con sus propios usuarios y reglas de firewall.
+    Existen dos ediciones: <strong>Web Edition</strong> (hasta 1 o 5 GB) y <strong>Business Edition</strong> (hasta 50 GB),
+    facturadas con una cuota mensual según el tamaño máximo alcanzado. Las suscripciones se compran en el Portal del
+    cliente de Microsoft Online Services, y el valor <strong>MAXSIZE</strong> pone un techo de crecimiento que bloquea
+    inserciones y actualizaciones al alcanzarlo.`,
+  questions:[
+    {q:"¿Qué es SQL Azure según la introducción del libro?", opts:["Un servicio de almacenamiento de archivos en la nube","Un servicio de base de datos relacional en la nube, basado en SQL Server y alojado por Microsoft","Una herramienta de virtualización de servidores","Un lenguaje de programación para aplicaciones web"], correct:1},
+    {q:"¿Qué interfaz utiliza SQL Azure, la misma que usa SQL Server local?", opts:["ODBC","OLE DB","TDS","JDBC"], correct:2},
+    {q:"¿Quién administra la capa física (hardware) en SQL Azure?", opts:["El DBA de la empresa","Microsoft","El desarrollador de la aplicación","El proveedor de internet"], correct:1},
+    {q:"¿Quién sigue administrando la capa lógica (esquemas, seguridad y consultas)?", opts:["Microsoft","El equipo de soporte de Azure","El DBA","El usuario final de la aplicación"], correct:2},
+    {q:"¿Qué comandos tradicionales de SQL Server NO se pueden usar en SQL Azure?", opts:["SELECT y INSERT","CREATE TABLE y ALTER TABLE","Los comandos de backup/restore tradicionales","Los comandos de control de transacciones"], correct:2},
+    {q:"En el escenario A de acceso a datos, ¿dónde se hospeda la aplicación?", opts:["En Windows Azure","En un centro de datos local, mientras la base de datos está en la nube","En un servidor de un tercero","No se hospeda, se ejecuta en el cliente"], correct:1},
+    {q:"En el escenario B de acceso a datos, ¿dónde se hospeda la aplicación?", opts:["En un centro de datos local","En un dispositivo móvil","En Windows Azure, junto con la base de datos en SQL Azure","En un servidor FTP"], correct:2},
+    {q:"¿Qué ventaja principal ofrece hospedar la aplicación en Windows Azure junto con SQL Azure?", opts:["Reduce el costo de licencias","Minimiza la latencia de red","Permite usar autenticación Windows","Elimina la necesidad de firewall"], correct:1},
+    {q:"¿En cuántos niveles se divide la arquitectura de SQL Azure?", opts:["Dos","Tres","Cuatro","Cinco"], correct:2},
+    {q:"¿Qué nivel de la arquitectura actúa como puerta de enlace para el aprovisionamiento, la facturación y el enrutamiento de conexiones?", opts:["Nivel de cliente","Nivel de servicios","Nivel de plataforma","Nivel de infraestructura"], correct:1},
+    {q:"¿Qué componente del nivel de plataforma proporciona conmutación automática por error y equilibrio de carga?", opts:["El portal de administración","El firewall de SQL Azure","El tejido (fabric) de SQL Azure","El motor de Transact-SQL"], correct:2},
+    {q:"¿Qué representa el nivel de infraestructura en la arquitectura de SQL Azure?", opts:["La aplicación cliente","La administración de TI del hardware y sistemas operativos subyacentes","Las bases de datos lógicas","El motor de facturación"], correct:1},
+    {q:"¿Qué se debe crear primero para poder usar el servicio SQL Azure?", opts:["Una base de datos vacía","Un servidor físico propio","Una cuenta de Windows Azure","Un certificado SSL"], correct:2},
+    {q:"¿Qué es un servidor SQL Azure?", opts:["Una máquina física dedicada al cliente","Un grupo lógico de bases de datos con sus propios usuarios y reglas de firewall","Un servicio de correo electrónico","Un tipo de índice especial"], correct:1},
+    {q:"¿Cuáles son las dos ediciones de SQL Azure mencionadas en el capítulo?", opts:["Basic y Premium","Standard y Enterprise","Web Edition y Business Edition","Free y Pro"], correct:2},
+    {q:"¿Cuál es el tamaño máximo aproximado de la Web Edition?", opts:["Hasta 1 o 5 GB","Hasta 50 GB","Hasta 500 GB","Hasta 1 TB"], correct:0},
+    {q:"¿Cuál es el tamaño máximo aproximado de la Business Edition?", opts:["Hasta 5 GB","Hasta 50 GB","Hasta 100 GB","Ilimitado"], correct:1},
+    {q:"¿Cómo se factura el servicio SQL Azure?", opts:["Pago único anual fijo","Cuota mensual por base de datos, proporcional al tamaño máximo alcanzado y a la edición","Solo se cobra por ancho de banda","Es completamente gratuito"], correct:1},
+    {q:"¿Dónde se adquieren las suscripciones de SQL Azure?", opts:["En cualquier tienda de software","A través del Portal del cliente de Microsoft Online Services","Solo mediante un distribuidor autorizado en persona","No requieren adquisición, vienen con Windows"], correct:1},
+    {q:"¿Qué valor permite establecer un límite de crecimiento a una base de datos, bloqueando inserciones y actualizaciones al alcanzarlo?", opts:["MAXDOP","MAXSIZE","MAXCONNECTIONS","LIMITGROWTH"], correct:1}
+  ]
+},
+{
+  id:2,
+  theme:"fuego",
+  title:"Capítulo 2 — Administrar bases de datos e inicios de sesión en SQL Azure",
+  flavor:"«Todo entrenador necesita una base: la Poké-central llamada master, donde se registran nuevos combatientes.»",
+  summary:`Este capítulo se concentra en la <strong>administración de seguridad e inicios de sesión</strong>. Las tareas
+    a nivel de servidor —crear logins o bases de datos— se ejecutan siempre estando conectado a la base de datos
+    <strong>master</strong>, y aquí el clásico comando <strong>USE</strong> no está soportado para saltar entre bases.<br><br>
+    Los inicios de sesión se manejan con <strong>CREATE LOGIN, ALTER LOGIN y DROP LOGIN</strong> desde master. Dos roles
+    de servidor abren puertas: <strong>loginmanager</strong> permite crear inicios de sesión y <strong>dbmanager</strong>
+    permite crear bases de datos; ambos se asignan con <strong>sp_addrolemember</strong>. Una vez creado el login en
+    master, se le da acceso a otra base de datos creando ahí un <strong>usuario (CREATE USER)</strong> ligado a ese login.
+    Para inspeccionar el terreno, <strong>sys.sql_logins</strong> muestra los inicios de sesión y <strong>sys.databases</strong>
+    muestra las bases de datos, ambas consultadas en master.<br><br>
+    La seguridad a nivel de base de datos es <strong>casi idéntica</strong> a la de SQL Server local; solo cambia el
+    nivel de servidor, que vive en master. Para migrar una base de datos existente (por ejemplo "School"), se usa el
+    <strong>Asistente para generar scripts</strong>, que produce un script ejecutable en SQL Azure. Para mover datos
+    en volumen, entran en juego <strong>SSIS</strong> y la utilidad <strong>bcp</strong>.`,
+  questions:[
+    {q:"¿En qué se centra principalmente la administración descrita en el capítulo 2?", opts:["En el diseño de índices espaciales","En la administración de la seguridad y los inicios de sesión","En la configuración de red del datacenter","En la instalación de SQL Server local"], correct:1},
+    {q:"¿En qué base de datos se deben ejecutar las tareas de administración a nivel de servidor, como crear inicios de sesión o bases de datos?", opts:["En la base de datos tempdb","En la base de datos model","En la base de datos master","En cualquier base de datos del servidor"], correct:2},
+    {q:"¿Qué comando de Transact-SQL NO está soportado para cambiar de base de datos en SQL Azure?", opts:["USE","GO","SELECT","CONNECT"], correct:0},
+    {q:"¿Qué comandos se utilizan para administrar inicios de sesión estando conectado a master?", opts:["CREATE USER, ALTER USER, DROP USER","CREATE LOGIN, ALTER LOGIN, DROP LOGIN","ADD LOGIN, MODIFY LOGIN, REMOVE LOGIN","NEW LOGIN, SET LOGIN, DELETE LOGIN"], correct:1},
+    {q:"¿Qué rol de servidor permite crear inicios de sesión en SQL Azure?", opts:["dbmanager","sysadmin","loginmanager","securityadmin"], correct:2},
+    {q:"¿Qué rol de servidor permite crear bases de datos en SQL Azure?", opts:["loginmanager","dbmanager","db_owner","serveradmin"], correct:1},
+    {q:"¿Qué procedimiento se usa para asignar el rol loginmanager o dbmanager a un usuario en la base de datos master?", opts:["sp_grantrole","sp_addrolemember","sp_addlogin","sp_assignrole"], correct:1},
+    {q:"Después de crear un inicio de sesión en master, ¿qué comando se usa para darle acceso a otra base de datos?", opts:["GRANT ACCESS","CREATE USER","ALTER LOGIN ... ADD DATABASE","ENABLE LOGIN"], correct:1},
+    {q:"¿Qué vista del sistema, consultada en master, muestra los inicios de sesión existentes?", opts:["sys.databases","sys.sql_logins","sys.users","sys.server_principals_login"], correct:1},
+    {q:"¿Qué vista del sistema, consultada en master, muestra las bases de datos existentes?", opts:["sys.databases","sys.sql_logins","sys.tables","sys.schemas"], correct:0},
+    {q:"¿Qué herramienta se menciona para migrar una base de datos local (por ejemplo, School) a SQL Azure generando un script?", opts:["El Explorador de Windows Azure","El Asistente para generar scripts","SQL Profiler","El Analizador de consultas"], correct:1},
+    {q:"¿Qué dos herramientas se mencionan para mover datos masivamente hacia SQL Azure?", opts:["Excel y Access","SQL Server Integration Services (SSIS) y la utilidad bcp","Notepad y PowerShell ISE","Visual Studio y IIS"], correct:1},
+    {q:"¿La administración de seguridad a nivel de base de datos en SQL Azure es...?", opts:["Totalmente distinta a la de SQL Server local","Casi idéntica a la de SQL Server local","Inexistente, no se puede configurar","Solo disponible mediante el portal web"], correct:1},
+    {q:"¿Dónde se realiza la administración de seguridad a nivel de servidor en SQL Azure?", opts:["En cada base de datos individualmente","A través de la base de datos master","Mediante el Explorador de Windows","No es posible administrarla"], correct:1},
+    {q:"¿Qué se necesita antes de poder crear un usuario en una base de datos distinta a master para un inicio de sesión?", opts:["Que el inicio de sesión ya exista en master","Que la base de datos esté vacía","Que el firewall esté deshabilitado","Que se use autenticación Windows"], correct:0},
+    {q:"¿Qué comando crea un usuario dentro de una base de datos asociado a un inicio de sesión existente?", opts:["CREATE LOGIN","CREATE USER","ADD USER","NEW USER"], correct:1},
+    {q:"¿El proceso de migración con el Asistente para generar scripts produce...?", opts:["Una copia binaria directa del archivo .mdf","Un script que luego se ejecuta en SQL Azure","Un archivo de respaldo .bak","Una conexión directa sin script"], correct:1},
+    {q:"¿Cuál de las siguientes NO es una tarea típica de administración a nivel de servidor en SQL Azure?", opts:["Crear inicios de sesión","Crear bases de datos","Configurar reglas de firewall del servidor","Ejecutar RESTORE DATABASE tradicional"], correct:3},
+    {q:"¿Qué comando se usa para eliminar un inicio de sesión en SQL Azure?", opts:["REMOVE LOGIN","DROP LOGIN","DELETE LOGIN","CLEAR LOGIN"], correct:1},
+    {q:"¿Qué comando se usa para modificar un inicio de sesión existente (por ejemplo, cambiar su contraseña)?", opts:["UPDATE LOGIN","MODIFY LOGIN","ALTER LOGIN","SET LOGIN"], correct:2}
+  ]
+},
+{
+  id:3,
+  theme:"fantasma",
+  title:"Capítulo 3 — Copiar bases de datos y supervisar SQL Azure",
+  flavor:"«Un buen entrenador clona a su compañero para no perderlo en combate, y vigila cada movimiento desde las sombras.»",
+  summary:`SQL Azure permite crear "copias de seguridad" generando una base de datos nueva a partir de una existente,
+    con la instrucción <strong>CREATE DATABASE ... AS COPY OF ...</strong>. El proceso es <strong>asíncrono</strong>:
+    se lanza y continúa en segundo plano. Si la copia ocurre en el <strong>mismo servidor</strong>, el DBO de origen
+    se convierte automáticamente en DBO de la copia. Si es <strong>entre servidores</strong> distintos, los permisos
+    de los usuarios se deben reasignar a los inicios de sesión del destino usando <strong>ALTER USER</strong>; además,
+    el login que realiza la copia necesita el <strong>mismo nombre y contraseña</strong> en ambos servidores y el rol
+    <strong>dbmanager</strong> en el destino.<br><br>
+    Para vigilar el combate: <strong>sys.databases</strong> muestra el estado <strong>COPYING</strong> mientras avanza,
+    y <strong>sys.dm_database_copies</strong> da el detalle fino del progreso. Para detener una copia en curso, basta
+    con ejecutar <strong>DROP DATABASE</strong> sobre la base de destino. Al terminar, el resultado será
+    <strong>ONLINE</strong> (éxito) o <strong>SUSPECT</strong> (fallo); si queda SUSPECT, se elimina y se reintenta.<br><br>
+    Supervisar SQL Azure mediante <strong>DMVs</strong> requiere el permiso <strong>VIEW DATABASE STATE</strong>:
+    <strong>sys.dm_db_partition_stats</strong> calcula el tamaño de la base, <strong>sys.dm_exec_connections</strong> y
+    <strong>sys.dm_exec_sessions</strong> vigilan conexiones activas, <strong>sys.dm_tran_locks</strong> revela
+    consultas bloqueadas y <strong>sys.dm_exec_query_stats</strong> muestra los planes de ejecución.<br><br>
+    Por defecto, el <strong>firewall</strong> bloquea todo el tráfico entrante. Para entrar desde Internet se crea una
+    regla que permite el rango de IP de origen; para permitir el acceso desde los servicios de Windows Azure se
+    habilita la regla especial <strong>0.0.0.0</strong>. Todo esto se administra desde master con
+    <strong>sp_set_firewall_rule</strong> y <strong>sp_delete_firewall_rule</strong>.`,
+  questions:[
+    {q:"¿Qué instrucción se utiliza para iniciar la copia de una base de datos en SQL Azure?", opts:["BACKUP DATABASE ... TO COPY","CREATE DATABASE ... AS COPY OF ...","COPY DATABASE ... TO ...","CLONE DATABASE ..."], correct:1},
+    {q:"¿El proceso de copia de una base de datos en SQL Azure es...?", opts:["Síncrono y bloquea la base de datos origen","Asíncrono","Instantáneo sin ningún tiempo de espera","Solo posible fuera de horario laboral"], correct:1},
+    {q:"En una copia realizada en el mismo servidor, ¿quién se convierte en el DBO de la copia?", opts:["El administrador del servidor","El DBO de la base de datos de origen","Un usuario invitado (guest)","No se asigna ningún DBO"], correct:1},
+    {q:"En una copia entre servidores distintos, ¿qué se debe hacer con los permisos de los usuarios?", opts:["Se pierden automáticamente y no se pueden recuperar","Se mantienen automáticamente sin ninguna acción","Se deben reasignar a los inicios de sesión del servidor destino usando ALTER USER","Se deben recrear todos los usuarios desde cero"], correct:2},
+    {q:"Para copiar una base de datos entre servidores, ¿qué requisito deben cumplir el nombre y la contraseña del inicio de sesión que hace la copia?", opts:["Deben ser diferentes en cada servidor por seguridad","Deben ser el mismo nombre y contraseña en ambos servidores","No es necesario que exista en el servidor destino","Deben pertenecer al rol loginmanager únicamente"], correct:1},
+    {q:"¿Qué rol debe tener el inicio de sesión en el servidor de destino para poder copiar una base de datos hacia él?", opts:["loginmanager","dbmanager","db_datareader","public"], correct:1},
+    {q:"¿Qué vista del sistema muestra el estado COPYING mientras se realiza una copia?", opts:["sys.dm_database_copies","sys.databases","sys.dm_exec_sessions","sys.copies_status"], correct:1},
+    {q:"¿Qué vista de administración dinámica (DMV) permite supervisar en detalle el progreso de una copia?", opts:["sys.dm_db_partition_stats","sys.dm_database_copies","sys.dm_exec_connections","sys.dm_tran_locks"], correct:1},
+    {q:"¿Cómo se detiene un proceso de copia de base de datos en curso?", opts:["Con el comando STOP COPY","Ejecutando DROP DATABASE en la base de datos de destino","Reiniciando el servidor","No es posible detenerlo una vez iniciado"], correct:1},
+    {q:"Una vez completada la copia, ¿qué estados puede tener la nueva base de datos?", opts:["ACTIVE o INACTIVE","ONLINE (correcto) o SUSPECT (fallo)","READY o PENDING","OPEN o CLOSED"], correct:1},
+    {q:"Si la copia termina en estado SUSPECT, ¿qué se debe hacer?", opts:["Esperar a que se corrija automáticamente","Eliminarla y reintentar el proceso de copia","Usar RESTORE DATABASE para repararla","Cambiar su edición a Business"], correct:1},
+    {q:"¿Qué permiso se necesita para supervisar SQL Azure mediante vistas de administración dinámica (DMVs)?", opts:["sysadmin","VIEW DATABASE STATE","db_owner","CONTROL SERVER"], correct:1},
+    {q:"¿Qué vista se utiliza para calcular el tamaño de una base de datos en SQL Azure?", opts:["sys.dm_db_partition_stats","sys.database_usage","sys.dm_exec_sessions","sys.dm_os_performance_counters"], correct:0},
+    {q:"¿Qué vistas se utilizan para supervisar las conexiones activas?", opts:["sys.dm_exec_connections y sys.dm_exec_sessions","sys.databases y sys.sql_logins","sys.dm_tran_locks y sys.firewall_rules","sys.bandwidth_usage y sys.database_usage"], correct:0},
+    {q:"¿Qué vista se usa para supervisar consultas bloqueadas?", opts:["sys.dm_tran_locks","sys.dm_exec_query_stats","sys.dm_database_copies","sys.dm_db_partition_stats"], correct:0},
+    {q:"¿Qué vista se usa para supervisar los planes de ejecución de las consultas?", opts:["sys.dm_exec_query_stats","sys.dm_tran_locks","sys.firewall_rules","sys.dm_database_copies"], correct:0},
+    {q:"Por defecto, ¿qué hace el firewall de SQL Azure con todo el tráfico entrante?", opts:["Lo permite todo sin restricciones","Lo bloquea todo","Solo permite tráfico HTTP","Solo permite tráfico desde el mismo servidor"], correct:1},
+    {q:"Para conectarse desde Internet, ¿qué se debe crear en el firewall?", opts:["Una regla que permita el rango de direcciones IP de origen","Un túnel VPN obligatorio","Un certificado SSL específico","Un usuario administrador adicional"], correct:0},
+    {q:"¿Qué regla especial se debe habilitar en el firewall para permitir el acceso desde los servicios de Windows Azure?", opts:["La regla 255.255.255.255","La regla 0.0.0.0","La regla 127.0.0.1","No existe una regla especial, se habilita automáticamente"], correct:1},
+    {q:"¿Qué procedimientos almacenados se usan para configurar el firewall desde la base de datos master?", opts:["sp_configure_firewall y sp_remove_firewall","sp_set_firewall_rule y sp_delete_firewall_rule","sp_addfirewall y sp_dropfirewall","sp_firewall_add y sp_firewall_del"], correct:1}
+  ]
+},
+{
+  id:4,
+  theme:"dragon",
+  title:"Capítulo 4 — Desarrollo",
+  flavor:"«No todos los movimientos funcionan en la nube: algunos ataques legendarios de SQL Server se quedan sin efecto aquí.»",
+  summary:`Los servidores SQL Azure se crean desde el <strong>Portal de administración</strong> o la <strong>API REST</strong>;
+    las bases de datos, desde el portal o con <strong>CREATE DATABASE</strong>. Como las conexiones pueden cerrarse por
+    uso excesivo de recursos o inactividad, se recomienda implementar <strong>lógica de reintento</strong> en las
+    aplicaciones. SQL Azure soporta solo un <strong>subconjunto de Transact-SQL</strong>: entre lo NO admitido están
+    <strong>CLR</strong>, las consultas distribuidas, <strong>Service Broker</strong> y las tablas de sistema.<br><br>
+    En cuanto a herramientas: <strong>sqlcmd</strong> es compatible (osql no lo es), <strong>SQL Server Management
+    Studio</strong> lo es desde la versión 2008 R2, y las <strong>Aplicaciones de capa de datos (DAC)</strong> permiten
+    implementación y extracción. Para mover datos en volumen siguen sirviendo <strong>SSIS y bcp</strong>. <strong>SSAS
+    y SSRS</strong> pueden usar SQL Azure como origen de datos, y existe un servicio dedicado de informes en la nube:
+    <strong>SQL Azure Reporting</strong>. Los <strong>SMO</strong> tienen compatibilidad parcial, y el
+    <strong>Asistente de migración (SSMA)</strong> permite traer datos desde <strong>Access y MySQL</strong>; Access en
+    sí se conecta vía <strong>ODBC</strong> desde su versión 2010.<br><br>
+    De los protocolos de acceso a datos, <strong>OLE DB no es compatible</strong>. El <strong>Explorador de servidores
+    de Visual Studio</strong> funciona desde la versión <strong>2010</strong>. Un servidor admite hasta
+    <strong>150 bases de datos</strong>, y las conexiones inactivas se cierran a los <strong>30 minutos</strong>.
+    La autenticación soportada es <strong>solo SQL</strong>, sin autenticación Windows.`,
+  questions:[
+    {q:"¿Mediante qué dos vías se pueden crear servidores SQL Azure?", opts:["Solo mediante sqlcmd","El Portal de administración o la API de REST","Solo mediante Visual Studio","Únicamente por soporte técnico de Microsoft"], correct:1},
+    {q:"¿Mediante qué dos vías se pueden crear bases de datos SQL Azure?", opts:["El portal o el comando CREATE DATABASE","Solo mediante un archivo .mdf importado","Solo mediante PowerShell","Solo mediante el Asistente de migración"], correct:0},
+    {q:"¿Qué se recomienda implementar en las aplicaciones para manejar conexiones cerradas por uso excesivo de recursos o inactividad?", opts:["Un temporizador de reinicio automático del servidor","Lógica de reintento","Un segundo servidor de respaldo permanente","Desactivar el firewall"], correct:1},
+    {q:"¿SQL Azure soporta el conjunto completo de Transact-SQL o solo un subconjunto?", opts:["El conjunto completo, sin excepciones","Un subconjunto de Transact-SQL","Ninguna versión de Transact-SQL","Solo instrucciones DDL"], correct:1},
+    {q:"¿Cuál de las siguientes características de Transact-SQL NO está admitida en SQL Azure?", opts:["Procedimientos almacenados","Índices","CLR (Common Language Runtime)","Restricciones (constraints)"], correct:2},
+    {q:"Además de CLR, ¿qué otras características NO están admitidas en SQL Azure?", opts:["Cursores e índices","Consultas distribuidas, Service Broker y tablas del sistema","Procedimientos almacenados y vistas","Restricciones y disparadores DML"], correct:1},
+    {q:"¿Qué utilidad de línea de comandos es compatible con SQL Azure: sqlcmd u osql?", opts:["osql únicamente","Ambas por igual","sqlcmd es compatible, osql no","Ninguna de las dos"], correct:2},
+    {q:"¿Desde qué versión de SQL Server Management Studio es compatible con SQL Azure?", opts:["Desde SQL Server 2005","Desde SQL Server 2008 R2","Desde SQL Server 2012 en adelante","No es compatible con ninguna versión de SSMS"], correct:1},
+    {q:"¿Qué son las Aplicaciones de capa de datos (DAC) en relación con SQL Azure?", opts:["No son compatibles con SQL Azure","Son compatibles con implementación y extracción","Solo sirven para SQL Server local","Reemplazan al Asistente para generar scripts"], correct:1},
+    {q:"¿Qué herramientas son compatibles para transferencia y copia masiva de datos hacia SQL Azure?", opts:["SSIS y la utilidad bcp","Solo Access","Solo Excel","PowerPivot únicamente"], correct:0},
+    {q:"¿SQL Server Analysis Services y Reporting Services son compatibles con SQL Azure como...?", opts:["Motores de almacenamiento principal","Orígenes de datos","Reemplazos del portal de administración","No son compatibles en absoluto"], correct:1},
+    {q:"¿Qué es SQL Azure Reporting?", opts:["Un servicio de informes en la nube","Una utilidad de línea de comandos","Un tipo de índice espacial","Un rol de seguridad"], correct:0},
+    {q:"¿Cuál es el nivel de compatibilidad de los Objetos de administración de SQL Server (SMO) con SQL Azure?", opts:["Total","Parcial","Nula","Solo para lectura"], correct:1},
+    {q:"¿Desde qué orígenes puede migrar datos el Asistente de migración de SQL Server (SSMA) hacia SQL Azure, según el capítulo?", opts:["Oracle y DB2","Access y MySQL","PostgreSQL y MongoDB","SQLite y Firebird"], correct:1},
+    {q:"¿Microsoft Access es compatible con SQL Azure mediante qué mecanismo?", opts:["Conexión directa TDS","ODBC (a partir de la versión 2010)","Solo mediante exportación manual de CSV","No es compatible de ninguna forma"], correct:1},
+    {q:"¿Qué protocolo de acceso a datos NO es compatible con SQL Azure?", opts:["ADO.NET","ODBC","OLE DB","JDBC"], correct:2},
+    {q:"¿Desde qué versión de Visual Studio el Explorador de servidores es compatible con SQL Azure?", opts:["Visual Studio 2005","Visual Studio 2008","Visual Studio 2010","Visual Studio 2012"], correct:2},
+    {q:"¿Cuántas bases de datos como máximo se permiten por servidor SQL Azure, según el capítulo?", opts:["50","100","150","Ilimitadas"], correct:2},
+    {q:"¿Qué ocurre con las conexiones inactivas en SQL Azure?", opts:["Permanecen abiertas indefinidamente","Se cierran tras 30 minutos de inactividad","Se cierran a los 5 minutos siempre","Nunca se cierran automáticamente"], correct:1},
+    {q:"¿Qué tipo de autenticación soporta SQL Azure?", opts:["Solo autenticación Windows","Solo autenticación SQL","Ambas, Windows y SQL, por igual","Autenticación biométrica"], correct:1}
+  ]
+},
+{
+  id:5,
+  theme:"electrico",
+  title:"Capítulo 5 — Conectar con SQL Azure",
+  flavor:"«El último gimnasio: conectar desde cualquier lenguaje, siempre por el mismo portón de entrada, el puerto 1433.»",
+  summary:`Toda conexión a SQL Azure viaja por el puerto TCP <strong>1433</strong>, y el usuario se identifica con el
+    formato <strong>login@servidor</strong>. En ADO.NET se arma la cadena de conexión con
+    <strong>SqlConnectionStringBuilder</strong>, cuidando los parámetros de seguridad <strong>Encrypt</strong> y
+    <strong>TrustServerCertificate</strong> — lo recomendado es <strong>Encrypt=True</strong> y
+    <strong>TrustServerCertificate=False</strong> para validar el certificado correctamente. Un ejemplo de consola
+    muestra cómo crear una base de datos, una tabla y ejecutar operaciones DML completas.<br><br>
+    En ASP.NET, un <strong>GridView</strong> se enlaza a los datos mediante un <strong>SqlDataSource</strong>, con la
+    cadena de conexión guardada en <strong>Web.config</strong>. Para exponer datos hacia clientes externos se recurre a
+    los <strong>Servicios de datos de WCF</strong>, consumidos desde un <strong>rol web</strong> en Azure. Desde PHP,
+    la conexión se hace en un <strong>rol web de CGI</strong> usando el <strong>controlador SQL Server para PHP</strong>;
+    desde Java se usa el <strong>controlador JDBC de Microsoft SQL Server</strong>. Con <strong>Entity Framework</strong>
+    se genera un modelo <strong>EDMX</strong> a partir de la base de datos y se consulta como objetos en vez de SQL
+    directo.<br><br>
+    En todos los ejemplos del capítulo la autenticación es <strong>solo SQL</strong> (nunca Windows), el transporte
+    subyacente es siempre <strong>TDS sobre TCP</strong>, y antes de cualquier conexión exitosa hay que configurar las
+    <strong>reglas de firewall</strong> del servidor. Además, tras conectar, el comando <strong>USE</strong> sigue sin
+    poder emplearse para cambiar de base de datos.`,
+  questions:[
+    {q:"¿Qué puerto TCP se utiliza para conectarse a SQL Azure?", opts:["1433","1434","3389","443"], correct:0},
+    {q:"¿Qué formato de nombre de usuario se utiliza al conectarse a SQL Azure, por ejemplo con sqlcmd?", opts:["usuario#servidor","usuario@servidor","servidor\\usuario","usuario:servidor"], correct:1},
+    {q:"¿Qué clase de .NET se menciona para construir cadenas de conexión hacia SQL Azure mediante ADO.NET?", opts:["SqlConnectionStringBuilder","SqlCommandBuilder","ConnectionFactory","SqlDataAdapter"], correct:0},
+    {q:"En la cadena de conexión ADO.NET, ¿qué parámetros de seguridad se destacan como necesarios?", opts:["Timeout y Pooling","Encrypt y TrustServerCertificate","Async y MultipleActiveResultSets","Persist Security Info y Integrated Security"], correct:1},
+    {q:"¿Qué control de ASP.NET se muestra enlazado a datos de SQL Azure mediante un SqlDataSource?", opts:["GridView","Repeater","ListView","DetailsView"], correct:0},
+    {q:"¿Dónde se coloca típicamente la cadena de conexión en una aplicación ASP.NET que usa SQL Azure?", opts:["En el archivo Global.asax","En Web.config","En una variable de sesión","Directamente en el código HTML"], correct:1},
+    {q:"¿Qué tecnología permite exponer datos de SQL Azure y consumirlos desde una aplicación cliente, según el ejemplo del capítulo?", opts:["Servicios de datos de WCF (ADO.NET)","FTP","SOAP puro sin WCF","Sockets TCP personalizados"], correct:0},
+    {q:"¿Para conectarse con PHP a SQL Azure, qué tipo de rol web de Azure se menciona en el ejemplo?", opts:["Rol web ASP.NET","Rol web de CGI","Rol worker","Rol de VM"], correct:1},
+    {q:"¿Qué controlador se usa para conectar una aplicación PHP a SQL Azure?", opts:["El controlador SQL Server para PHP","mysqli","PDO_MySQL","ODBC genérico de PHP"], correct:0},
+    {q:"¿Qué controlador se utiliza en el ejemplo de Java para conectarse a SQL Azure?", opts:["El controlador JDBC de Microsoft SQL Server","JDBC-ODBC Bridge","Un controlador propietario de terceros","No se puede conectar desde Java"], correct:0},
+    {q:"¿Qué modelo se crea en el ejemplo de ADO.NET Entity Framework basado en una base de datos SQL Azure?", opts:["Un modelo EDMX","Un modelo XML plano","Un modelo UML","Un archivo .config"], correct:0},
+    {q:"En el ejemplo de aplicación de consola con ADO.NET, ¿qué operaciones se realizan además de conectarse?", opts:["Solo lectura de datos","Crear una base de datos, una tabla y realizar operaciones DML","Solo crear usuarios","Solo configurar el firewall"], correct:1},
+    {q:"¿Qué requisito de cifrado se recomienda validar en la cadena de conexión al conectarse a SQL Azure?", opts:["Encrypt=False y TrustServerCertificate=True","Encrypt=True y TrustServerCertificate=False","Solo Encrypt=True es necesario, sin más parámetros","No se requiere cifrado en SQL Azure"], correct:1},
+    {q:"¿Qué elemento del formato de usuario para conectarse recuerda al DBA que el nombre de inicio de sesión no basta por sí solo?", opts:["El sufijo @servidor","El prefijo dbo.","El uso de comillas dobles","El símbolo #"], correct:0},
+    {q:"¿Qué instrucción NO se debe usar para cambiar de base de datos tras conectar con sqlcmd u otra herramienta a SQL Azure?", opts:["SELECT","USE","EXEC","INSERT"], correct:1},
+    {q:"En el ejemplo de WCF Data Services, ¿en qué tipo de rol de Azure se consume el servicio desde la aplicación cliente?", opts:["Rol web","Rol worker","Rol de VM","No se especifica ningún rol"], correct:0},
+    {q:"¿Qué tipo de autenticación se usa exclusivamente en todos los ejemplos de conexión del capítulo 5?", opts:["Autenticación integrada de Windows","Autenticación SQL","Autenticación por certificado de cliente","Autenticación anónima"], correct:1},
+    {q:"¿Qué se debe configurar antes de poder conectarse exitosamente desde cualquiera de estos lenguajes (PHP, JDBC, ADO.NET)?", opts:["Las reglas de firewall del servidor SQL Azure","Un servidor DNS propio","Un certificado de cliente autofirmado","Nada, la conexión es abierta por defecto"], correct:0},
+    {q:"¿Qué protocolo de transporte subyace a la conexión con SQL Azure en todos estos escenarios?", opts:["TDS sobre TCP","HTTP puro sin TDS","FTP","SMTP"], correct:0},
+    {q:"¿Qué ventaja ofrece Entity Framework frente a ADO.NET puro en el ejemplo de consola?", opts:["Permite trabajar con un modelo de objetos en vez de SQL directo","Elimina la necesidad de cadena de conexión","Evita usar el puerto 1433","Sustituye la autenticación SQL"], correct:0}
+  ]
+}
+];
+
+/* =========================================================
+   ESTADO GLOBAL DEL EXAMEN
+   ========================================================= */
+let totalQuestions = 0;
+let answeredCount = 0;
+let correctCount = 0;
+let examEnded = false;
+let examStarted = false;
+let selectedMinutes = 25;
+let remainingSeconds = selectedMinutes * 60;
+let totalSeconds = remainingSeconds;
+let timerInterval = null;
+
+const chapterStats = {}; // id -> {correct, total, title, theme}
+const questionLocks = []; // funciones para bloquear preguntas no respondidas al terminar el examen
+
+/* =========================================================
+   RENDER DE CAPÍTULOS
+   ========================================================= */
+const chaptersEl = document.getElementById('chapters');
+
+CHAPTERS.forEach(ch => {
+  totalQuestions += ch.questions.length;
+  chapterStats[ch.id] = {correct:0, total:ch.questions.length, title:ch.title, theme:ch.theme};
+
+  const meta = TYPE_META[ch.theme];
+
+  const chapterDiv = document.createElement('div');
+  chapterDiv.className = 'chapter';
+  chapterDiv.dataset.type = ch.theme;
+
+  chapterDiv.innerHTML = `
+    <div class="chapter-particles" id="particles-${ch.id}"></div>
+    <div class="chapter-head">
+      <div class="cnum">${String(ch.id).padStart(2,'0')}</div>
+      <div>
+        <h2>${ch.title}</h2>
+        <div class="dex-type">${meta.icon} ${meta.label}</div>
+      </div>
+    </div>
+    <div class="flavor">${ch.flavor}</div>
+    <div class="summary">${ch.summary}</div>
+    <div class="quiz-toggle" data-target="q-${ch.id}">
+      <span class="arrow">▶</span>
+      <span>Entrar al combate — ${ch.questions.length} preguntas</span>
+    </div>
+    <div class="questions" id="q-${ch.id}"></div>
+    <div class="chapter-score" id="score-${ch.id}">Aciertos: 0 / ${ch.questions.length}</div>
+  `;
+
+  chaptersEl.appendChild(chapterDiv);
+
+  // partículas propias del tipo de este capítulo
+  spawnChapterParticles(document.getElementById(`particles-${ch.id}`), meta.particle);
+
+  const qContainer = chapterDiv.querySelector(`#q-${ch.id}`);
+  const scoreEl = chapterDiv.querySelector(`#score-${ch.id}`);
+
+  ch.questions.forEach((item, idx) => {
+    const qcard = document.createElement('div');
+    qcard.className = 'qcard';
+    qcard.innerHTML = `
+      <span class="qnum">Pregunta ${idx+1} · Cap. ${ch.id}</span>
+      <div class="qtext">${item.q}</div>
+      <div class="options">
+        ${item.opts.map((opt,i)=>`
+          <label class="opt" data-idx="${i}">
+            <span class="ball"></span>
+            <span>${String.fromCharCode(65+i)}) ${opt}</span>
+          </label>
+        `).join('')}
+      </div>
+      <div class="feedback"></div>
+    `;
+    qContainer.appendChild(qcard);
+
+    const optionEls = qcard.querySelectorAll('.opt');
+    const feedbackEl = qcard.querySelector('.feedback');
+    let wasAnswered = false;
+
+    optionEls.forEach(optEl => {
+      optEl.addEventListener('click', () => {
+        if (wasAnswered || examEnded || !examStarted) return;
+        wasAnswered = true;
+        answeredCount++;
+        const chosen = parseInt(optEl.dataset.idx, 10);
+        const isCorrect = chosen === item.correct;
+
+        optionEls.forEach(o => o.classList.add('answered'));
+
+        if (isCorrect) {
+          optEl.classList.add('correct-pick');
+          correctCount++;
+          chapterStats[ch.id].correct++;
+          feedbackEl.textContent = '¡Impacto directo! Respuesta correcta 🌊';
+          feedbackEl.classList.add('show','good');
+        } else {
+          optEl.classList.add('wrong-pick');
+          optionEls[item.correct].classList.add('reveal-correct');
+          feedbackEl.textContent = 'Ataque esquivado. La respuesta correcta es: ' +
+            String.fromCharCode(65+item.correct) + ') ' + item.opts[item.correct];
+          feedbackEl.classList.add('show','bad');
+        }
+
+        scoreEl.textContent = `Aciertos: ${chapterStats[ch.id].correct} / ${ch.questions.length}`;
+        updatePowerMeter();
+      });
+    });
+
+    // función de bloqueo para cuando se acabe el tiempo
+    questionLocks.push(() => {
+      if (wasAnswered) return;
+      wasAnswered = true;
+      optionEls.forEach(o => o.classList.add('answered','locked'));
+      optionEls[item.correct].classList.add('reveal-correct');
+      feedbackEl.textContent = '⏰ Tiempo agotado — sin responder. La respuesta correcta era: ' +
+        String.fromCharCode(65+item.correct) + ') ' + item.opts[item.correct];
+      feedbackEl.classList.add('show','neutral');
+    });
+  });
+});
+
+document.querySelectorAll('.quiz-toggle').forEach(t => {
+  t.addEventListener('click', () => {
+    const target = document.getElementById(t.dataset.target);
+    const isOpen = target.classList.toggle('open');
+    t.classList.toggle('open', isOpen);
+  });
+});
+
+function updatePowerMeter(){
+  const pct = totalQuestions ? Math.round((correctCount/totalQuestions)*100) : 0;
+  document.getElementById('pm-fill').style.width = pct + '%';
+  document.getElementById('pm-text').textContent = `${correctCount} / ${totalQuestions}`;
+}
+updatePowerMeter();
+
+/* =========================================================
+   PARTÍCULAS POR CAPÍTULO (según tipo Pokémon)
+   ========================================================= */
+function spawnChapterParticles(container, particleClass){
+  if (!container) return;
+  const count = window.innerWidth < 600 ? 6 : 10;
+  for (let i=0;i<count;i++){
+    const p = document.createElement('div');
+    p.className = `particle ${particleClass}`;
+    const size = 4 + Math.random()*7;
+    p.style.width = size+'px';
+    p.style.height = size+'px';
+    p.style.left = (Math.random()*94)+'%';
+    p.style.top = particleClass === 'p-spark' ? '-10px' : (Math.random()*100)+'%';
+    p.style.setProperty('--wob1', (Math.random()*60-30)+'px');
+    p.style.setProperty('--wob2', (Math.random()*60-30)+'px');
+    const dur = 5 + Math.random()*9;
+    p.style.animationDuration = dur+'s';
+    p.style.animationDelay = (Math.random()*dur)+'s';
+    container.appendChild(p);
+  }
+}
+
+/* =========================================================
+   BURBUJAS DE FONDO (tema general: Agua)
+   ========================================================= */
+const bubbleField = document.getElementById('bg-bubbles');
+const bubbleCount = window.innerWidth < 600 ? 14 : 26;
+for (let i=0;i<bubbleCount;i++){
+  const b = document.createElement('div');
+  b.className = 'bubble';
+  const size = 4 + Math.random()*10;
+  b.style.width = size+'px';
+  b.style.height = size+'px';
+  b.style.left = Math.random()*100+'vw';
+  b.style.setProperty('--wob1', (Math.random()*70-35)+'px');
+  b.style.setProperty('--wob2', (Math.random()*70-35)+'px');
+  const dur = 7 + Math.random()*9;
+  b.style.animationDuration = dur+'s';
+  b.style.animationDelay = (Math.random()*dur)+'s';
+  bubbleField.appendChild(b);
+}
+
+/* =========================================================
+   PANTALLA DE INICIO Y SELECCIÓN DE DURACIÓN
+   ========================================================= */
+document.querySelectorAll('.dur-btn').forEach(btn => {
+  btn.addEventListener('click', () => {
+    document.querySelectorAll('.dur-btn').forEach(b => b.classList.remove('selected'));
+    btn.classList.add('selected');
+    selectedMinutes = parseInt(btn.dataset.min, 10);
+  });
+});
+
+document.getElementById('start-btn').addEventListener('click', () => {
+  document.getElementById('start-overlay').style.display = 'none';
+  examStarted = true;
+  remainingSeconds = selectedMinutes * 60;
+  totalSeconds = remainingSeconds;
+  document.getElementById('timer-bar').classList.add('show');
+  updateTimerDisplay();
+  timerInterval = setInterval(tickTimer, 1000);
+});
+
+/* =========================================================
+   TEMPORIZADOR DEL EXAMEN
+   ========================================================= */
+function tickTimer(){
+  if (examEnded) return;
+  remainingSeconds--;
+  if (remainingSeconds <= 0){
+    remainingSeconds = 0;
+    updateTimerDisplay();
+    endExam('timeout');
+    return;
+  }
+  updateTimerDisplay();
+}
+
+function updateTimerDisplay(){
+  const m = Math.floor(remainingSeconds/60).toString().padStart(2,'0');
+  const s = (remainingSeconds%60).toString().padStart(2,'0');
+  const clockEl = document.getElementById('timer-clock');
+  clockEl.textContent = `${m}:${s}`;
+
+  const pct = totalSeconds ? (remainingSeconds/totalSeconds)*100 : 0;
+  document.getElementById('timer-fill').style.width = pct + '%';
+
+  clockEl.classList.remove('warn','danger');
+  if (remainingSeconds <= 60){
+    clockEl.classList.add('danger');
+  } else if (remainingSeconds <= totalSeconds*0.25){
+    clockEl.classList.add('warn');
+  }
+}
+
+document.getElementById('btn-finish').addEventListener('click', () => {
+  if (examEnded) return;
+  if (confirm('¿Seguro que deseas finalizar el examen ahora? No podrás responder más preguntas.')){
+    endExam('manual');
+  }
+});
+
+/* =========================================================
+   FIN DEL EXAMEN Y RESULTADOS
+   ========================================================= */
+function endExam(reason){
+  if (examEnded) return;
+  examEnded = true;
+  clearInterval(timerInterval);
+
+  // bloquear todas las preguntas sin responder
+  questionLocks.forEach(fn => fn());
+
+  document.getElementById('timer-bar').classList.remove('show');
+
+  const wrongCount = answeredCount - correctCount;
+  const blankCount = totalQuestions - answeredCount;
+  const pct = totalQuestions ? Math.round((correctCount/totalQuestions)*100) : 0;
+  const nota = totalQuestions ? (correctCount/totalQuestions*20) : 0;
+  const notaStr = nota.toFixed(1);
+
+  document.getElementById('nota-num').textContent = notaStr;
+  document.getElementById('rs-correct').textContent = correctCount;
+  document.getElementById('rs-wrong').textContent = wrongCount;
+  document.getElementById('rs-blank').textContent = blankCount;
+  document.getElementById('rs-pct').textContent = pct + '%';
+
+  let icon, title, msg;
+  if (nota >= 18){
+    icon='🏆'; title='¡Maestro Pokémon!';
+    msg='Dominas SQL Azure como un verdadero Campeón de Liga. Precisión de élite en cada tipo.';
+  } else if (nota >= 14){
+    icon='⭐'; title='¡Muy buen entrenamiento!';
+    msg='Sólido desempeño: conoces bien los conceptos clave de SQL Azure. Repasa los detalles finos para llegar a la cima.';
+  } else if (nota >= 11){
+    icon='✅'; title='Aprobado, entrenador';
+    msg='Alcanzaste el mínimo para aprobar. Revisa los capítulos donde fallaste antes del combate final.';
+  } else {
+    icon='🌧️'; title='Sigue entrenando';
+    msg='Aún no alcanzas la nota mínima. Vuelve a leer los resúmenes de cada capítulo y repite el examen cuando estés listo.';
+  }
+  if (reason === 'timeout'){
+    msg = '⏰ Se agotó el tiempo del examen. ' + msg;
+  }
+
+  document.getElementById('results-icon').textContent = icon;
+  document.getElementById('results-title').textContent = title;
+  document.getElementById('results-msg').textContent = msg;
+
+  const breakdownEl = document.getElementById('chapter-breakdown');
+  breakdownEl.innerHTML = Object.values(chapterStats).map(cs => {
+    const meta = TYPE_META[cs.theme];
+    const dotColor = ({agua:'#00b4d8', fuego:'#f77f00', fantasma:'#9b5de5', dragon:'#d4af37', electrico:'#fee440'})[cs.theme];
+    return `<div class="cb-row">
+      <span class="cb-dot" style="background:${dotColor}"></span>
+      <span class="cb-name">${meta.icon} ${cs.title.replace(/^Capítulo \d+ — /,'')}</span>
+      <span class="cb-val">${cs.correct} / ${cs.total}</span>
+    </div>`;
+  }).join('');
+
+  document.getElementById('results-overlay').classList.add('show');
+}
+
+document.getElementById('results-close-btn').addEventListener('click', () => {
+  document.getElementById('results-overlay').classList.remove('show');
+});
+</script>
+</body>
+</html>
